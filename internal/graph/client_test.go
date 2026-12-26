@@ -1320,3 +1320,48 @@ func TestRequestDeviceCode_ParseError(t *testing.T) {
 	_, err := RequestDeviceCode("test-client-id")
 	assert.Error(t, err)
 }
+
+func TestGraphClient_SearchAddsConsistencyLevel(t *testing.T) {
+	origBaseURL := GraphBaseURL
+	defer func() { GraphBaseURL = origBaseURL }()
+
+	tests := []struct {
+		name       string
+		query      url.Values
+		wantHeader string
+	}{
+		{
+			name:       "search request sets eventual",
+			query:      url.Values{"$search": {`"invoice"`}},
+			wantHeader: "eventual",
+		},
+		{
+			name:       "non-search request omits header",
+			query:      url.Values{"$orderby": {"receivedDateTime desc"}},
+			wantHeader: "",
+		},
+		{
+			name:       "nil query omits header",
+			query:      nil,
+			wantHeader: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var gotHeader string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotHeader = r.Header.Get("ConsistencyLevel")
+				w.Header().Set("Content-Type", "application/json")
+				json.NewEncoder(w).Encode(map[string]interface{}{"value": []interface{}{}})
+			}))
+			defer server.Close()
+			GraphBaseURL = server.URL
+
+			client := NewClientWithToken("test-token")
+			_, err := client.Get(context.Background(), "/me/messages", tt.query)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantHeader, gotHeader)
+		})
+	}
+}
