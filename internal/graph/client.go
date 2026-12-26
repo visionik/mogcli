@@ -204,6 +204,12 @@ func (c *GraphClient) request(ctx context.Context, method, path string, query ur
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("Content-Type", "application/json")
 
+	// Graph requires ConsistencyLevel: eventual for $search against directory
+	// objects (/users); it ignores the header on other resources.
+	if query != nil && query.Has("$search") {
+		req.Header.Set("ConsistencyLevel", "eventual")
+	}
+
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request failed: %w", err)

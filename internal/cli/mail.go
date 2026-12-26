@@ -57,11 +57,14 @@ func (c *MailSearchCmd) Run(root *Root) error {
 	ctx := context.Background()
 	query := url.Values{}
 	query.Set("$top", fmt.Sprintf("%d", c.Max))
-	query.Set("$orderby", "receivedDateTime desc")
 	query.Set("$select", "id,subject,from,receivedDateTime,isRead,hasAttachments")
 
 	if c.Query != "*" && c.Query != "" {
+		// Graph rejects $orderby alongside $search: $search results are
+		// relevance-ranked and cannot be re-sorted.
 		query.Set("$search", fmt.Sprintf(`"%s"`, c.Query))
+	} else {
+		query.Set("$orderby", "receivedDateTime desc")
 	}
 
 	path := "/me/messages"

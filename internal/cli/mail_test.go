@@ -152,6 +152,55 @@ func TestMailSearchCmd_Run(t *testing.T) {
 	}
 }
 
+func TestMailSearchCmd_QueryParameters(t *testing.T) {
+	tests := []struct {
+		name        string
+		query       string
+		wantSearch  bool
+		wantOrderBy bool
+	}{
+		{
+			name:       "free-text search sends $search without $orderby",
+			query:      "invoice",
+			wantSearch: true,
+		},
+		{
+			name:        "wildcard list sends $orderby without $search",
+			query:       "*",
+			wantOrderBy: true,
+		},
+		{
+			name:        "empty query sends $orderby without $search",
+			query:       "",
+			wantOrderBy: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got url.Values
+			mock := &testutil.MockClient{
+				GetFunc: func(ctx context.Context, path string, query url.Values) ([]byte, error) {
+					got = query
+					return mustJSON(map[string]interface{}{
+						"value": []map[string]interface{}{},
+					}), nil
+				},
+			}
+			root := &Root{ClientFactory: mockClientFactory(mock)}
+			cmd := &MailSearchCmd{Query: tt.query, Max: 5}
+
+			var err error
+			captureOutput(func() { err = cmd.Run(root) })
+			require.NoError(t, err)
+			require.NotNil(t, got)
+
+			assert.Equal(t, tt.wantSearch, got.Has("$search"))
+			assert.Equal(t, tt.wantOrderBy, got.Has("$orderby"))
+		})
+	}
+}
+
 func TestMailGetCmd_Run(t *testing.T) {
 	tests := []struct {
 		name      string
